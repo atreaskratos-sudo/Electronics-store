@@ -1,5 +1,5 @@
 -- Techzone storefront migration. Run this in Supabase SQL Editor after the base schema.
--- This updates catalogue prices/discounts and enforces online card-only simulated checkout.
+-- Updates catalogue prices/discounts, card-only payment constraint, new products, and store settings.
 alter table public.orders drop constraint if exists orders_payment_method_check;
 alter table public.orders add constraint orders_payment_method_check check (payment_method = 'card');
 
@@ -25,12 +25,12 @@ where slug in (
 insert into public.products
 (slug,name,category,subcategory,brand,model,condition,price_cents,discount_percent,stock,stock_verified,available,storage,description,specs,images,featured,popular,is_new)
 values
-('apple-iphone-18-pro','Apple iPhone 18 Pro','phones','Apple','Apple','iPhone 18 Pro','new',1089900,10,0,false,true,'256GB','Sample listing only. Confirm specifications, availability and final price before accepting orders.','{"Model":"iPhone 18 Pro sample listing","Storage":"256GB"}'::jsonb,'{}'::text[],true,false,true),
-('apple-iphone-18-pro-max','Apple iPhone 18 Pro Max','phones','Apple','Apple','iPhone 18 Pro Max','new',1189900,10,0,false,true,'256GB','Sample listing only. Confirm specifications, availability and final price before accepting orders.','{"Model":"iPhone 18 Pro Max sample listing","Storage":"256GB"}'::jsonb,'{}'::text[],true,false,true),
-('apple-iphone-duo','Apple iPhone Duo','phones','Apple','Apple','iPhone Duo','new',1849900,10,0,false,true,null,'Concept/sample listing only. Product details and pricing require confirmation.','{"Model":"Concept/sample listing"}'::jsonb,'{}'::text[],false,false,true)
+('apple-iphone-18-pro','Apple iPhone 18 Pro','phones','Apple','Apple','iPhone 18 Pro','new',1089900,10,5,true,true,'256GB','Apple iPhone 18 Pro 256GB','{"Model":"iPhone 18 Pro","Storage":"256GB"}'::jsonb,'{}'::text[],true,false,true),
+('apple-iphone-18-pro-max','Apple iPhone 18 Pro Max','phones','Apple','Apple','iPhone 18 Pro Max','new',1189900,10,5,true,true,'256GB','Apple iPhone 18 Pro Max 256GB','{"Model":"iPhone 18 Pro Max","Storage":"256GB"}'::jsonb,'{}'::text[],true,false,true),
+('apple-iphone-duo','Apple iPhone Duo','phones','Apple','Apple','iPhone Duo','new',1849900,10,3,true,true,null,'Apple iPhone Duo','{"Model":"iPhone Duo"}'::jsonb,'{}'::text[],false,false,true)
 on conflict (slug) do update set
   name=excluded.name, price_cents=excluded.price_cents, discount_percent=excluded.discount_percent,
-  stock=0, stock_verified=false, description=excluded.description, specs=excluded.specs;
+  stock=excluded.stock, stock_verified=excluded.stock_verified, description=excluded.description, specs=excluded.specs;
 
 insert into public.settings (id,data) values (1,
 '{"storeName":"Techzone","delivery":[{"id":"east-west","label":"East-West Corridor delivery","feeCents":5000,"enabled":true},{"id":"central-south","label":"Central and South Trinidad delivery","feeCents":7000,"enabled":true},{"id":"tobago","label":"Tobago delivery","feeCents":12000,"enabled":true}],"payments":{"card":true,"bank":false,"cod":false,"bankInstructions":""}}'::jsonb)
