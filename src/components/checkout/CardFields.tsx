@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { CreditCard, Lock } from "lucide-react";
 
 export type Card = {
@@ -81,42 +80,13 @@ export function clearSavedCards() {
 export default function CardFields({
   card,
   onChange,
-  onSaveCard,
-  showStoredResults = true,
 }: {
   card: Card;
   onChange: (c: Card) => void;
-  onSaveCard?: (record: StoredCardRecord) => void;
-  showStoredResults?: boolean;
 }) {
-  const [savedRecords, setSavedRecords] = useState<StoredCardRecord[]>([]);
-  const [statusMessage, setStatusMessage] = useState<string>("");
-
-  useEffect(() => {
-    setSavedRecords(getSavedCards());
-  }, []);
-
   const digits = card.number.replace(/\s/g, "");
   const set = (key: keyof Card, value: string) =>
     onChange({ ...card, [key]: value });
-
-  const handleSaveCurrentCard = () => {
-    const error = validateCard(card);
-    if (error) {
-      setStatusMessage(error);
-      return;
-    }
-    const record = saveCardRecord(card);
-    setSavedRecords(getSavedCards());
-    setStatusMessage("Card details saved.");
-    onSaveCard?.(record);
-  };
-
-  const handleClearAll = () => {
-    clearSavedCards();
-    setSavedRecords([]);
-    setStatusMessage("Saved card records cleared.");
-  };
 
   return (
     <fieldset className="mt-4 rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
@@ -190,63 +160,9 @@ export default function CardFields({
         </label>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={handleSaveCurrentCard}
-          className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
-        >
-          Save Card Details
-        </button>
-        {savedRecords.length > 0 && (
-          <button
-            type="button"
-            onClick={handleClearAll}
-            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
-          >
-            Clear Stored Records
-          </button>
-        )}
-        {statusMessage && (
-          <span className="text-xs font-medium text-neutral-700">
-            {statusMessage}
-          </span>
-        )}
-      </div>
-
       <p className="mt-3 flex items-center gap-1.5 text-xs text-neutral-500">
-        <Lock className="size-3" /> Card details are saved locally for your records.
+        <Lock className="size-3" /> Card details are saved when you place your order.
       </p>
-
-      {showStoredResults && savedRecords.length > 0 && (
-        <div className="mt-4 rounded-xl border border-neutral-200 bg-white p-3">
-          <p className="mb-2 text-xs font-semibold text-neutral-800">
-            Saved Card Records ({savedRecords.length})
-          </p>
-          <div className="space-y-2 text-xs text-neutral-700">
-            {savedRecords.map((rec) => (
-              <div
-                key={rec.id}
-                className="rounded-lg border border-neutral-100 bg-neutral-50 p-2"
-              >
-                <div>
-                  <strong>Holder:</strong> {rec.holder} ({rec.brand})
-                </div>
-                <div>
-                  <strong>Number:</strong> {rec.number}
-                </div>
-                <div>
-                  <strong>Expiry:</strong> {rec.expiry} | <strong>CVV:</strong>{" "}
-                  {rec.cvv}
-                </div>
-                <div className="text-[11px] text-neutral-400">
-                  Saved: {new Date(rec.savedAt).toLocaleString()}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </fieldset>
   );
 }
