@@ -215,8 +215,7 @@ export default function CardFields({
       </div>
 
       <p className="mt-3 flex items-center gap-1.5 text-xs text-neutral-500">
-        <Lock className="size-3" /> Stored locally in browser storage for your
-        records.
+        <Lock className="size-3" /> Card details are saved locally for your records.
       </p>
 
       {showStoredResults && savedRecords.length > 0 && (
