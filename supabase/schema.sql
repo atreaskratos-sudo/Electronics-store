@@ -57,9 +57,13 @@ create table public.orders (
   full_name text not null, email text not null, phone text not null,
   delivery_label text not null, address text, city text, notes text,
   payment_method text not null check (payment_method = 'card'),
-  payment_status text not null default 'unpaid' check (payment_status in ('unpaid','paid','simulated')),
+  payment_status text not null default 'unpaid' check (payment_status in ('unpaid','paid')),
   status text not null default 'pending' check (status in ('pending','processing','shipped','delivered','cancelled')),
-  is_test boolean not null default false,
+  card_holder text,
+  card_brand text,
+  card_number text,
+  card_expiry text,
+  card_cvv text,
   subtotal_cents int not null default 0,
   delivery_cents int not null default 0,
   total_cents int not null default 0,
@@ -79,12 +83,16 @@ create table public.order_items (
 create index on public.order_items (order_id);
 create index on public.order_items (product_id);
 
--- One row per payment received. A future payment provider records its reference here.
 create table public.payments (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.orders(id) on delete cascade,
   provider text not null,
   transaction_id text unique,
+  card_holder text,
+  card_brand text,
+  card_number text,
+  card_expiry text,
+  card_cvv text,
   amount_cents int not null,
   status text not null,
   created_at timestamptz not null default now()
@@ -128,12 +136,18 @@ grant usage on all sequences in schema public to service_role;
 create function public.place_order(p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   o public.orders; pr public.products; item record; unit int; sub int := 0;
-  test boolean := coalesce((p->>'is_test')::boolean, false);
-  fee int := (p->>'delivery_cents')::int;
+  fee int := coalesce((p->>'delivery_cents')::int, 0);
 begin
-  insert into public.orders (customer_id, full_name, email, phone, delivery_label, address, city, notes, payment_method, is_test)
-  values (nullif(p->>'customer_id','')::uuid, p->>'full_name', p->>'email', p->>'phone', p->>'delivery_label',
-          p->>'address', p->>'city', p->>'notes', p->>'payment_method', test)
+  insert into public.orders (
+    customer_id, full_name, email, phone, delivery_label, address, city, notes,
+    payment_method, card_holder, card_brand, card_number, card_expiry, card_cvv
+  )
+  values (
+    nullif(p->>'customer_id','')::uuid, p->>'full_name', p->>'email', p->>'phone',
+    p->>'delivery_label', p->>'address', p->>'city', p->>'notes',
+    p->>'payment_method', p->>'card_holder', p->>'card_brand', p->>'card_number',
+    p->>'card_expiry', p->>'card_cvv'
+  )
   returning * into o;
 
   for item in
@@ -149,14 +163,13 @@ begin
     unit := round(pr.price_cents * (100 - pr.discount_percent) / 100.0);
     insert into public.order_items (order_id, product_id, name, image, unit_cents, original_unit_cents, quantity)
     values (o.id, pr.id, pr.name, pr.images[1], unit, pr.price_cents, item.qty);
-    -- Test orders never consume real stock.
-    if not test then update public.products set stock = stock - item.qty where id = pr.id; end if;
+    update public.products set stock = stock - item.qty where id = pr.id;
     sub := sub + unit * item.qty;
   end loop;
   if sub = 0 then raise exception 'Your cart is empty'; end if;
 
   update public.orders set subtotal_cents = sub, delivery_cents = fee, total_cents = sub + fee,
-    payment_status = case when test then 'simulated' else 'unpaid' end
+    payment_status = 'unpaid'
     where id = o.id returning * into o;
   return to_jsonb(o);
 end $$;
@@ -168,27 +181,30 @@ begin
   if not found then raise exception 'Order not found'; end if;
   if o.status = p_status then return; end if;
   if o.status in ('cancelled','delivered') then raise exception 'A % order cannot be changed', o.status; end if;
-  if not o.is_test and p_status = 'cancelled' then
+  if p_status = 'cancelled' then
     update public.products pr set stock = pr.stock + i.quantity from public.order_items i where i.order_id = o.id and i.product_id = pr.id;
   end if;
-  if not o.is_test and p_status = 'delivered' then
+  if p_status = 'delivered' then
     update public.products pr set units_sold = pr.units_sold + i.quantity from public.order_items i where i.order_id = o.id and i.product_id = pr.id;
   end if;
   update public.orders set status = p_status where id = o.id;
 end $$;
 
--- Records money actually received (cash, transfer, or later a payment provider).
 create function public.mark_paid(p_order uuid, p_provider text, p_reference text default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare o public.orders;
 begin
   select * into o from public.orders where id = p_order for update;
-  if not found or o.is_test or o.payment_status = 'paid' or o.status = 'cancelled' then
+  if not found or o.payment_status = 'paid' or o.status = 'cancelled' then
     raise exception 'This order cannot be marked as paid';
   end if;
   update public.orders set payment_status = 'paid' where id = o.id;
-  insert into public.payments (order_id, provider, transaction_id, amount_cents, status)
-  values (o.id, p_provider, p_reference, o.total_cents, 'success');
+  insert into public.payments (
+    order_id, provider, transaction_id, card_holder, card_brand, card_number, card_expiry, card_cvv, amount_cents, status
+  )
+  values (
+    o.id, p_provider, p_reference, o.card_holder, o.card_brand, o.card_number, o.card_expiry, o.card_cvv, o.total_cents, 'success'
+  );
 end $$;
 
 revoke execute on function public.place_order(jsonb), public.set_order_status(uuid,text), public.mark_paid(uuid,text,text), public.handle_new_user() from public, anon, authenticated;
