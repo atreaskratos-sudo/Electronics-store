@@ -47,7 +47,7 @@ export type PaymentStatus = "unpaid" | "paid" | "simulated";
 export type PaymentMethod = "card";
 
 export const paymentLabels: Record<PaymentMethod, string> = {
-  card: "Credit or debit card (simulated)",
+  card: "Credit or Debit card",
 };
 
 export type OrderItem = {
