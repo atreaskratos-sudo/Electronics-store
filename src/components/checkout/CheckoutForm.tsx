@@ -10,7 +10,12 @@ import { paymentLabels, type PaymentMethod, type Product, type Settings } from "
 import { useCartLines } from "../cart/useCartLines";
 import ProductImage from "../products/ProductImage";
 import { useStore } from "../StoreProvider";
-import CardFields, { checkTestCard, emptyCard } from "./CardFields";
+import CardFields, {
+  brandOf,
+  emptyCard,
+  saveCardRecord,
+  validateCard,
+} from "./CardFields";
 
 export default function CheckoutForm({ products, settings }: { products: Product[]; settings: Settings }) {
   const router = useRouter();
@@ -32,24 +37,33 @@ export default function CheckoutForm({ products, settings }: { products: Product
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    let savedCardRecord = null;
     if (method === "card") {
-      const problem = checkTestCard(card);
+      const problem = validateCard(card);
       if (problem) return setError(problem);
+      savedCardRecord = saveCardRecord(card);
     }
     setBusy(true);
     try {
-      // Card values are deliberately not part of this request.
-      const result = await placeOrder({ ...form, method, items: lines.map((l) => ({ id: l.id, quantity: l.quantity })) });
+      const result = await placeOrder({
+        ...form,
+        method,
+        card: method === "card" ? { ...card, brand: brandOf(card.number) || "Card" } : undefined,
+        items: lines.map((l) => ({ id: l.id, quantity: l.quantity })),
+      });
       if ("error" in result) {
         setError(result.error);
         setBusy(false);
         return;
       }
       setCard(emptyCard);
-      if ("demoOrder" in result) {
-        sessionStorage.setItem("demoOrder", JSON.stringify(result.demoOrder));
-        router.push("/order/demo");
-      } else router.push(result.redirect);
+      if ("order" in result && typeof window !== "undefined") {
+        sessionStorage.setItem(
+          "lastSavedOrder",
+          JSON.stringify({ ...result.order, cardRecord: savedCardRecord })
+        );
+      }
+      router.push(result.redirect);
       clear();
     } catch {
       setError("Something went wrong. Check your connection and try again.");
@@ -91,11 +105,10 @@ export default function CheckoutForm({ products, settings }: { products: Product
           {methods.map((m) => (
             <label key={m} className="mb-2 flex cursor-pointer items-center gap-3 rounded-xl border border-neutral-200 p-3 text-sm font-medium has-checked:border-neutral-900">
               <input type="radio" name="method" checked={method === m} onChange={() => { setMethod(m); setError(""); }} className="accent-neutral-900" />
-              {paymentLabels[m]}
+              {paymentLabels[m].replace(/\s*\(test mode\)/i, "")}
             </label>
           ))}
           {method === "card" && <CardFields card={card} onChange={setCard} />}
-          
         </section>
       </div>
       <aside className="panel space-y-3 text-sm lg:sticky lg:top-20">
