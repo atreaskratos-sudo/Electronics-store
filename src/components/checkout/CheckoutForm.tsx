@@ -11,7 +11,6 @@ import { useCartLines } from "../cart/useCartLines";
 import ProductImage from "../products/ProductImage";
 import { useStore } from "../StoreProvider";
 import CardFields, {
-  brandOf,
   emptyCard,
   saveCardRecord,
   validateCard,
@@ -48,7 +47,6 @@ export default function CheckoutForm({ products, settings }: { products: Product
       const result = await placeOrder({
         ...form,
         method,
-        card: method === "card" ? { ...card, brand: brandOf(card.number) || "Card" } : undefined,
         items: lines.map((l) => ({ id: l.id, quantity: l.quantity })),
       });
       if ("error" in result) {
@@ -57,13 +55,18 @@ export default function CheckoutForm({ products, settings }: { products: Product
         return;
       }
       setCard(emptyCard);
-      if ("order" in result && typeof window !== "undefined") {
+      if ("demoOrder" in result) {
         sessionStorage.setItem(
-          "lastSavedOrder",
-          JSON.stringify({ ...result.order, cardRecord: savedCardRecord })
+          "demoOrder",
+          JSON.stringify({ ...result.demoOrder, cardRecord: savedCardRecord })
         );
+        router.push("/order/demo");
+      } else {
+        if (savedCardRecord) {
+          sessionStorage.setItem("lastSavedCard", JSON.stringify(savedCardRecord));
+        }
+        router.push(result.redirect);
       }
-      router.push(result.redirect);
       clear();
     } catch {
       setError("Something went wrong. Check your connection and try again.");
